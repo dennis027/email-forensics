@@ -1,0 +1,151 @@
+{% load forensics_tags %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Phishing Report {{ r.case_reference|default:r.sample.id }}</title>
+<style>
+  :root { --bg:#fff; --fg:#1a1d21; --muted:#5f6b7a; --line:#e2e6ea; --panel:#f6f8fa;
+          --critical:#b00020; --high:#d9480f; --medium:#b7791f; --low:#2b6cb0; --info:#5f6b7a; --ok:#2f855a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171a; --fg:#e6e9ec; --muted:#9aa5b1; --line:#2a2f35; --panel:#1c2024;
+            --critical:#ff6b81; --high:#ff922b; --medium:#f6c343; --low:#74c0fc; --info:#9aa5b1; --ok:#69db7c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; } h2 { font-size:1.15rem; margin:36px 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { font-size:1rem; margin:20px 0 8px; color:var(--muted); }
+  .meta { color: var(--muted); font-size: .9rem; }
+  .verdict { display:flex; gap:24px; align-items:center; padding:18px 20px; border-radius:10px; background:var(--panel); margin-top:20px; border-left:6px solid var(--sev); }
+  .verdict .score { font-size:2.4rem; font-weight:700; color:var(--sev); font-variant-numeric: tabular-nums; }
+  .verdict .label { font-size:1.2rem; font-weight:600; }
+  .v-malicious{--sev:var(--critical)} .v-phishing{--sev:var(--high)} .v-suspicious{--sev:var(--medium)} .v-clean{--sev:var(--ok)} .v-pending{--sev:var(--info)}
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .table-wrap { overflow-x:auto; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.85em; word-break: break-all; }
+  .sev { display:inline-block; min-width:68px; text-align:center; font-size:.72rem; font-weight:700; text-transform:uppercase; padding:2px 6px; border-radius:4px; color:#fff; background:var(--c); }
+  .sev-critical{--c:var(--critical)} .sev-high{--c:var(--high)} .sev-medium{--c:var(--medium)} .sev-low{--c:var(--low)} .sev-info{--c:var(--info)}
+  @media (prefers-color-scheme: dark) { .sev { color:#14171a; } }
+  .finding { padding:8px 0; border-bottom:1px solid var(--line); }
+  .finding p { margin:4px 0 0 76px; color:var(--muted); font-size:.9rem; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:.8rem; margin:1px; }
+  .pass{color:var(--ok)} .fail{color:var(--critical)}
+  ol li { margin-bottom:4px; }
+  pre { background:var(--panel); padding:12px; border-radius:8px; overflow-x:auto; font-size:.8rem; }
+  @media print { .verdict { break-inside: avoid; } h2 { break-after: avoid; } }
+</style>
+</head>
+<body><main>
+<h1>Phishing Investigation Report</h1>
+<div class="meta">
+  Case <strong>{{ r.case_reference|default:"—" }}</strong> ·
+  Sample <code>{{ r.sample.original_filename }}</code> ·
+  SHA-256 <code>{{ r.sample.sha256 }}</code><br>
+  Uploaded by {{ r.sample.uploaded_by }} · analyzed {{ r.sample.analyzed_at|default:"(in progress)" }} · generated {{ r.report_generated_at }}
+</div>
+
+<div class="verdict v-{{ r.verdict.verdict }}">
+  <div class="score">{{ r.verdict.risk_score }}</div>
+  <div>
+    <div class="label">{{ r.verdict.label }}</div>
+    <div class="meta">
+      {% for sev, n in r.verdict.severity_counts.items %}{% if n %}<span class="pill">{{ n }} {{ sev }}</span>{% endif %}{% endfor %}
+    </div>
+  </div>
+</div>
+{% if r.verdict.key_findings %}
+<h3>Key findings</h3>
+<ul>{% for t in r.verdict.key_findings %}<li>{{ t }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Message</h2>
+<div class="table-wrap"><table>
+  <tr><th>Subject</th><td>{{ r.envelope.subject }}</td></tr>
+  <tr><th>From</th><td>{{ r.envelope.from_display_name }} &lt;<span class="mono">{{ r.envelope.from|defang }}</span>&gt;</td></tr>
+  <tr><th>To</th><td class="mono">{{ r.envelope.to|join:", " }}</td></tr>
+  {% if r.envelope.cc %}<tr><th>Cc</th><td class="mono">{{ r.envelope.cc|join:", " }}</td></tr>{% endif %}
+  <tr><th>Reply-To</th><td class="mono">{{ r.envelope.reply_to|default:"—" }}</td></tr>
+  <tr><th>Return-Path</th><td class="mono">{{ r.envelope.return_path|default:"—" }}</td></tr>
+  <tr><th>Date</th><td>{{ r.envelope.date|default:"—" }}</td></tr>
+  <tr><th>Message-ID</th><td class="mono">{{ r.envelope.message_id|default:"—" }}</td></tr>
+</table></div>
+
+<h2>Authentication</h2>
+<div class="table-wrap"><table>
+  <tr><th>SPF</th><td><strong class="{% if r.authentication.spf.result == 'pass' %}pass{% else %}fail{% endif %}">{{ r.authentication.spf.result|default:"none" }}</strong>
+    · envelope domain <code>{{ r.authentication.spf.mailfrom_domain|default:"—" }}</code> · aligned: {{ r.authentication.spf.aligned|yesno:"yes,no" }}</td></tr>
+  <tr><th>DKIM</th><td>{% for d in r.authentication.dkim.results %}<strong class="{% if d.result == 'pass' %}pass{% else %}fail{% endif %}">{{ d.result }}</strong> {% if d.domain %}d=<code>{{ d.domain }}</code>{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}
+    · aligned: {{ r.authentication.dkim.aligned|yesno:"yes,no" }}</td></tr>
+  <tr><th>DMARC</th><td><strong class="{% if r.authentication.dmarc.result == 'pass' %}pass{% else %}fail{% endif %}">{{ r.authentication.dmarc.result|default:"none" }}</strong>
+    · alignment {{ r.authentication.dmarc_alignment_pass|yesno:"pass,fail" }}
+    {% if r.authentication.live.dmarc_record %} · published policy <code>p={{ r.authentication.live.dmarc_record.policy }}</code>{% endif %}</td></tr>
+  <tr><th>Recorded by</th><td class="mono">{{ r.authentication.authserv_id|default:"—" }}</td></tr>
+</table></div>
+
+<h2>Received chain <span class="meta">(origin → destination)</span></h2>
+<p>Originating IP: <code>{{ r.routing.origin_ip|default:"unknown" }}</code></p>
+<div class="table-wrap"><table>
+  <tr><th>#</th><th>From</th><th>IP</th><th>By</th><th>Timestamp</th><th>Delay</th></tr>
+  {% for h in r.routing.hops %}
+  <tr><td>{{ h.hop }}</td><td class="mono">{{ h.from|truncatechars:80 }}</td><td class="mono">{{ h.from_ip }}</td>
+      <td class="mono">{{ h.by|truncatechars:60 }}</td><td>{{ h.timestamp|default:"" }}</td>
+      <td>{% if h.delay_seconds is not None %}{{ h.delay_seconds }}s{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">No Received headers.</td></tr>{% endfor %}
+</table></div>
+
+<h2>Findings</h2>
+{% for category, items in r.findings.items %}
+  <h3>{{ category }}</h3>
+  {% for f in items %}
+  <div class="finding"><span class="sev sev-{{ f.severity }}">{{ f.severity }}</span> {{ f.title|defang }}
+    {% if f.description %}<p>{{ f.description|defang }}</p>{% endif %}</div>
+  {% endfor %}
+{% empty %}<p>No findings.</p>{% endfor %}
+
+<h2>Attachments</h2>
+{% if r.attachments %}
+<div class="table-wrap"><table>
+  <tr><th>File</th><th>Type</th><th>Size</th><th>Hashes</th><th>YARA</th><th>VirusTotal</th></tr>
+  {% for a in r.attachments %}
+  <tr><td>{{ a.filename|default:"(unnamed)" }}{% if a.suspicious %} <span class="sev sev-high">suspicious</span>{% endif %}</td>
+      <td>{{ a.detected_type }}<br><span class="meta">{{ a.content_type }}</span></td><td>{{ a.size }}</td>
+      <td class="mono">MD5 {{ a.md5 }}<br>SHA1 {{ a.sha1 }}<br>SHA256 {{ a.sha256 }}</td>
+      <td>{% for y in a.yara %}<span class="pill">{{ y }}</span>{% empty %}—{% endfor %}</td>
+      <td>{% if a.virustotal %}{{ a.virustotal.malicious }} malicious{% if a.virustotal.popular_threat_label %}<br>{{ a.virustotal.popular_threat_label }}{% endif %}{% else %}—{% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}<p>None.</p>{% endif %}
+
+<h2>URLs</h2>
+{% if r.urls %}
+<div class="table-wrap"><table>
+  <tr><th>URL (defanged)</th><th>Source</th><th>Indicators</th><th>VT</th></tr>
+  {% for u in r.urls %}
+  <tr><td class="mono">{{ u.unwrapped_url|default:u.url|defang|truncatechars:200 }}{% if u.anchor_text %}<br><span class="meta">text: “{{ u.anchor_text|truncatechars:80 }}”</span>{% endif %}</td>
+      <td>{{ u.source }}</td>
+      <td>{% for i in u.indicators %}<div>{{ i|defang }}</div>{% empty %}—{% endfor %}</td>
+      <td>{% if u.virustotal %}{{ u.virustotal.malicious }} malicious{% else %}—{% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}<p>None.</p>{% endif %}
+
+<h2>Indicators of compromise</h2>
+<div class="table-wrap"><table>
+  <tr><th>Sender</th><td class="mono">{{ r.iocs.sender_address|defang|default:"—" }}</td></tr>
+  <tr><th>Reply-To</th><td class="mono">{{ r.iocs.reply_to|defang|default:"—" }}</td></tr>
+  <tr><th>Origin IP</th><td class="mono">{{ r.iocs.origin_ip|default:"—" }}</td></tr>
+  <tr><th>Domains</th><td class="mono">{% for d in r.iocs.domains %}{{ d|defang }}<br>{% empty %}—{% endfor %}</td></tr>
+  <tr><th>URLs</th><td class="mono">{% for u in r.iocs.urls %}{{ u|defang }}<br>{% empty %}—{% endfor %}</td></tr>
+  <tr><th>SHA-256</th><td class="mono">{% for a in r.iocs.attachments %}{{ a.sha256 }} ({{ a.filename }})<br>{% empty %}—{% endfor %}</td></tr>
+</table></div>
+
+<h2>Recommended actions</h2>
+<ol>{% for rec in r.recommendations %}<li>{{ rec }}</li>{% endfor %}</ol>
+
+{% if r.notes %}<h2>Analyst notes</h2><p>{{ r.notes|linebreaksbr }}</p>{% endif %}
+</main></body>
+</html>

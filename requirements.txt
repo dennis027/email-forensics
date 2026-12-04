@@ -1,0 +1,15 @@
+Django>=5.0,<5.1
+djangorestframework>=3.15
+drf-spectacular>=0.27
+celery[redis]>=5.4
+extract-msg>=0.48
+yara-python>=4.5
+dnspython>=2.6
+dkimpy>=1.1
+requests>=2.32
+tldextract>=5.1
+psycopg[binary]>=3.2
+gunicorn>=22
+whitenoise>=6.6
+dj-database-url>=2.2
+django-cors-headers>=4.4
