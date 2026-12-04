@@ -5,7 +5,7 @@ The hosted demo has three free parts:
 | Part | Where | What runs |
 |---|---|---|
 | Web interface | GitHub Pages: `https://dennis027.github.io/email-forensics/` | The Vue app in `frontend/`, built with `npm run build:ghpages` |
-| API | Render: `https://email-forensics.onrender.com` | The Docker image, started by `deploy/render-start.sh` |
+| API | Render: `https://email-forensics-vesk.onrender.com` | The Docker image, started by `deploy/render-start.sh` |
 | Database | Neon (Postgres 16, aws us-east-2) | Users, samples, findings and sign-in tokens |
 
 The Compose stack (Postgres, Redis, Celery) is unchanged and still the way to run this for real work.
@@ -45,7 +45,7 @@ The Compose stack (Postgres, Redis, Celery) is unchanged and still the way to ru
 
    | Field | Value |
    |---|---|
-   | Name | `email-forensics` (gives `email-forensics.onrender.com`) |
+   | Name | `email-forensics` (gives `email-forensics-vesk.onrender.com`) |
    | Language / Runtime | **Docker** |
    | Branch | `main` |
    | Region | **Ohio (US East)**, next to Neon |
@@ -83,7 +83,7 @@ The Compose stack (Postgres, Redis, Celery) is unchanged and still the way to ru
 4. Create the service. On boot it applies migrations to Neon, creates or updates the `admin` and `demo`
    accounts (`python manage.py hosted_boot`, which resets their passwords from the variables), and seeds the
    five demo emails in `demo/emails/` (case `DEMO-2026-001`). Those are then analysed in the background.
-5. Check that `https://email-forensics.onrender.com/api/health/` returns `{"status":"ok"}`.
+5. Check that `https://email-forensics-vesk.onrender.com/api/health/` returns `{"status":"ok"}`.
 6. If Render gave the service a different hostname, change `VITE_API_BASE` in `frontend/.env.ghpages`.
 
 `render.yaml` describes the same service as a Blueprint, if you ever prefer that route. A manually created
