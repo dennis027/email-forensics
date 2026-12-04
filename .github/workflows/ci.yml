@@ -1,0 +1,82 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - name: Tests (SQLite, offline)
+        env: { ENABLE_DNS_LOOKUPS: "0", DJANGO_DEBUG: "true" }
+        run: python manage.py test forensics
+      - name: Migrations are up to date
+        env: { DJANGO_DEBUG: "true" }
+        run: python manage.py makemigrations --check --dry-run
+
+  docker-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          tags: email-forensics:ci
+          load: true
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npx vue-tsc --noEmit
+      - run: npx vitest run
+      - run: npm run build:ghpages
+
+  # Releases the API to Render once the tests pass. The service runs its migrations on boot
+  # (deploy/render-start.sh), so only the deploy hook is needed. Add it as a secret in the
+  # "production" environment (Settings → Environments):
+  #   RENDER_DEPLOY_HOOK_URL  Render → email-forensics → Settings → Deploy Hook
+  # Keep Render's Auto-Deploy off, so untested commits are never deployed.
+  deploy-api:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, docker-image]
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency: { group: deploy-api, cancel-in-progress: false }
+    env:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Did the API change?
+        id: changes
+        run: |
+          before="${{ github.event.before }}"
+          if ! git cat-file -e "$before^{commit}" 2>/dev/null; then echo "api=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only "$before" "${{ github.sha }}" | grep -qE '^(config|forensics|yara_rules|demo|deploy|docker)/|^(Dockerfile|requirements.txt|render.yaml)$'; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "api=false" >> "$GITHUB_OUTPUT"; echo "Only frontend or docs changed: no API release."
+          fi
+      - name: Trigger the Render deploy
+        if: steps.changes.outputs.api == 'true'
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then echo "::warning::RENDER_DEPLOY_HOOK_URL is not set: skipping the deploy."; exit 0; fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" -o /dev/null -w "Render deploy hook: HTTP %{http_code}\n"
