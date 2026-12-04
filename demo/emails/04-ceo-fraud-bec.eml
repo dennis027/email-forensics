@@ -1,0 +1,29 @@
+Received: from mail.victim-corp.com (mail.victim-corp.com [198.51.100.7]) by
+ mx.victim-corp.com (Postfix) with ESMTPS id 77AA01 for
+ <finance@victim-corp.com>; Thu, 03 Dec 2026 08:14:31 +0000
+Received: from smtp.victim-c0rp.com (unknown [185.220.101.45]) by
+ mail.victim-corp.com (Postfix) with ESMTP id 5C4B3A for
+ <finance@victim-corp.com>; Thu, 03 Dec 2026 08:14:22 +0000
+Authentication-Results: mx.victim-corp.com; spf=pass
+ smtp.mailfrom=ceo@victim-c0rp.com; dkim=none (message not signed); dmarc=none
+ header.from=victim-c0rp.com
+Return-Path: <ceo@victim-c0rp.com>
+From: "Grace Wanjiru (CEO)" <ceo@victim-c0rp.com>
+Reply-To: grace.wanjiru.ceo@outlook.com
+To: finance@victim-corp.com
+Subject: Urgent wire transfer - confidential
+Date: Thu, 03 Dec 2026 08:14:20 +0000
+Message-ID: <20261203081420.4411@victim-c0rp.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Hi,
+
+I need you to process an urgent wire transfer today for a confidential acquis=
+ition. Do not discuss this with anyone else until it is announced. Reply to t=
+his email and I will send the beneficiary details. I am in meetings all day s=
+o email only.
+
+Grace
+Sent from my iPhone
