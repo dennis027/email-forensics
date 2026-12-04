@@ -182,3 +182,4 @@ IOCs, verdict-specific response recommendations, and analyst notes. All URLs and
 - Live SPF *evaluation* against the origin IP isn't performed (only the record is fetched); the recorded result is
   authoritative.
 - No sandbox detonation or URL crawling – static analysis and reputation only.
+# email-forensics
