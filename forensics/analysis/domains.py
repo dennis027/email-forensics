@@ -44,6 +44,11 @@ BRANDS = {
     "binance": {"binance.com"},
     "steam": {"steampowered.com", "steamcommunity.com"},
     "whatsapp": {"whatsapp.com"},
+    "ledger": {"ledger.com"},
+    "trezor": {"trezor.io"},
+    "metamask": {"metamask.io", "consensys.io", "consensys.net"},
+    "kraken": {"kraken.com"},
+    "bradesco": {"bradesco.com.br", "bradescoseguros.com.br"},
     "mpesa": {"safaricom.co.ke"},
     "safaricom": {"safaricom.co.ke"},
 }

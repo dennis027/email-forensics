@@ -1,5 +1,6 @@
 """Sender-identity spoofing indicators (display-name abuse, lookalikes, mismatched identities)."""
 import re
+import unicodedata
 
 from ..parsers.base import ParsedEmail
 from .common import FindingData
@@ -12,6 +13,42 @@ URGENCY = re.compile(
     r"verify your (?:account|identity)|unusual (?:sign-in|activity)|confirm your (?:password|details)|"
     r"password (?:expires|expired)|final notice|action required|invoice overdue|wire transfer|gift cards?|"
     r"payment (?:failed|declined)|mailbox (?:is )?full)\b", re.I)
+
+# Letters from other scripts that render like Latin ones (Greek / Cyrillic / fullwidth are the usual
+# picks in lures): "LΕDGΕR" with Greek Epsilons reads as LEDGER but defeats naive brand matching.
+CONFUSABLES = str.maketrans({
+    "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P",
+    "Τ": "T", "Υ": "Y", "Χ": "X", "ο": "o", "ν": "v", "α": "a", "ι": "i", "κ": "k", "ρ": "p", "τ": "t", "υ": "u",
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X",
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d",
+    "ɡ": "g", "ɑ": "a", "ı": "i",
+})
+
+
+def fold_confusables(text):
+    """Latin look-alike version of text (also folds fullwidth/compatibility forms via NFKC)."""
+    return unicodedata.normalize("NFKC", text or "").translate(CONFUSABLES)
+
+
+def _scripts(text):
+    out = set()
+    for ch in text:
+        if ch.isalpha():
+            name = unicodedata.name(ch, "")
+            out.add(name.split(" ")[0] if name else "?")
+    return out
+
+
+def mixed_script_letters(text):
+    """Non-Latin letters hidden among Latin ones, e.g. ['Ε (GREEK CAPITAL LETTER EPSILON)']."""
+    if "LATIN" not in _scripts(text):
+        return []
+    found = []
+    for word in re.findall(r"\w+", text):
+        if len(_scripts(word)) > 1:
+            found += [f"{ch} ({unicodedata.name(ch, '?')})" for ch in word
+                      if ch.isalpha() and not unicodedata.name(ch, "").startswith("LATIN") and ch.translate(CONFUSABLES) != ch]
+    return sorted(set(found))
 
 
 def analyze_spoofing(parsed: ParsedEmail, auth_summary: dict):
@@ -29,8 +66,19 @@ def analyze_spoofing(parsed: ParsedEmail, auth_summary: dict):
                 "show only the display name.", {"display_name": display, "from": from_addr}, 30))
             break
 
-    # 2. Brand in display name, sent from an unrelated domain
-    display_compact = re.sub(r"[^a-z0-9]", "", display.lower())
+    # 1b. Look-alike letters from another script hidden in the display name or subject
+    for label, text in (("display name", display), ("subject", parsed.subject)):
+        odd = mixed_script_letters(text)
+        if odd:
+            findings.append(FindingData(
+                "spoofing", "high", f"Look-alike characters in the {label}",
+                f"'{text}' mixes Latin with letters from another script that look the same "
+                f"(reads as '{fold_confusables(text)}'). This is used to slip brand names past filters.",
+                {label.replace(" ", "_"): text, "reads_as": fold_confusables(text), "characters": odd[:10]},
+                30 if label == "display name" else 20))
+
+    # 2. Brand in display name, sent from an unrelated domain (after folding look-alike letters)
+    display_compact = re.sub(r"[^a-z0-9]", "", fold_confusables(display).lower())
     for brand, domains in BRANDS.items():
         if len(brand) >= 4 and brand in display_compact and from_org not in domains:
             sev, score = ("high", 25) if from_org in FREE_MAIL else ("medium", 15)

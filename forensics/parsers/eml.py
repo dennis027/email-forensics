@@ -10,13 +10,45 @@ _RAW = BytesParser(policy=policy.compat32)
 _DEC = BytesParser(policy=policy.default)
 
 
+def _bytes_text(data, charset=None):
+    """Decode header bytes: the declared charset if any, else UTF-8, else Windows-1252."""
+    if charset and charset.lower() not in ("unknown-8bit", "us-ascii"):
+        try:
+            return data.decode(charset, errors="replace")
+        except LookupError:
+            pass
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
+def _header_text(value):
+    """A header value as text, recovering raw 8-bit bytes instead of turning them into U+FFFD.
+
+    Phishing mail often puts unencoded UTF-8 (or Latin-1) straight into headers. compat32 hands
+    those back as Header objects tagged unknown-8bit, or as strings with surrogate escapes.
+    """
+    from email.header import Header, decode_header
+
+    if isinstance(value, Header):
+        return "".join(_bytes_text(part, cs) if isinstance(part, bytes) else part for part, cs in decode_header(value))
+    value = str(value)
+    if any("\udc80" <= ch <= "\udcff" for ch in value):
+        return _bytes_text(value.encode("ascii", "surrogateescape"))
+    return value
+
+
 def _decode_header(value):
     from email.header import decode_header, make_header
 
+    text = _header_text(value)
+    if "=?" not in text:
+        return text
     try:
-        return str(make_header(decode_header(value)))
+        return str(make_header(decode_header(text)))
     except Exception:  # malformed encoded-words are common in phishing
-        return str(value)
+        return text
 
 
 def _part_payload(part):
@@ -45,7 +77,7 @@ def parse_eml(data: bytes) -> ParsedEmail:
     if not msg.keys():
         raise EmailParseError("No RFC 822 headers found; is this really an .eml file?")
 
-    headers = [(k, unfold(_decode_header(v) if k.lower() in ("subject", "from", "to", "cc", "reply-to") else v))
+    headers = [(k, unfold(_decode_header(v) if k.lower() in ("subject", "from", "to", "cc", "reply-to") else _header_text(v)))
                for k, v in msg.items()]
     parsed = ParsedEmail(headers=headers, raw_bytes=data)
 
