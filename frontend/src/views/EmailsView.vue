@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, ApiError } from "@/api/client";
 import { IN_PROGRESS, VERDICT_LABEL, type EmailListItem, type Paginated, type Summary, type Verdict } from "@/api/types";
-import { formatDateTime, relativeTime } from "@/utils/format";
+import { defang, formatDateTime, relativeTime } from "@/utils/format";
 import { usePoll } from "@/utils/poll";
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -30,6 +30,11 @@ const verdict = computed({
 const searchDraft = ref(q.value.search ?? "");
 const caseDraft = ref(q.value.case_reference ?? "");
 const pageNo = computed(() => Number(q.value.page ?? 1));
+// Filters set by the Indicators, Cases and Attachments pages ("emails that contain X").
+const PIVOTS: Record<string, string> = {
+  domain: "Link domain", url: "Link", origin_ip: "Origin IP", from_address: "Sender", attachment_sha256: "Attachment SHA-256",
+};
+const pivot = computed(() => Object.entries(PIVOTS).filter(([k]) => q.value[k]).map(([k, label]) => ({ k, label, value: q.value[k] as string })));
 
 function setQuery(patch: Record<string, string | undefined>, keepPage = false) {
   const next: Record<string, string> = {};
@@ -40,7 +45,8 @@ function setQuery(patch: Record<string, string | undefined>, keepPage = false) {
 async function load() {
   loading.value = true;
   try {
-    const filters = { search: q.value.search, case_reference: q.value.case_reference };
+    const filters: Record<string, string | undefined> = { search: q.value.search, case_reference: q.value.case_reference };
+    for (const k of Object.keys(PIVOTS)) filters[k] = q.value[k];
     [page.value, summary.value] = await Promise.all([
       api.get<Paginated<EmailListItem>>("/api/emails/", { ...filters, verdict: q.value.verdict, page: pageNo.value }),
       api.get<Summary>("/api/emails/summary/", filters),
@@ -86,6 +92,13 @@ const v = (k: Verdict) => summary.value?.by_verdict[k] ?? 0;
       <StatCard label="In progress" :value="inProgress" icon="refresh" tone="violet" :sub="summary.by_status.failed ? `${summary.by_status.failed} failed` : undefined" />
     </section>
     <ErrorBanner :message="error" />
+    <div v-if="pivot.length" class="flex flex-wrap items-center gap-2 text-sm">
+      <span class="text-ink-400">Emails containing</span>
+      <span v-for="p in pivot" :key="p.k" class="chip gap-1.5 bg-accent-50 text-accent-400">
+        {{ p.label }}: <span class="mono max-w-[28rem] truncate">{{ defang(p.value) }}</span>
+        <button class="hover:text-ink-100" :aria-label="`Clear ${p.label} filter`" @click="setQuery({ [p.k]: undefined })"><AppIcon name="x" :size="12" /></button>
+      </span>
+    </div>
 
     <div class="panel overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink-700 p-4">
@@ -138,9 +151,9 @@ const v = (k: Verdict) => summary.value?.by_verdict[k] ?? 0;
             </tr>
           </tbody>
         </table>
-        <EmptyState v-else-if="!loading" icon="mail" :title="q.search || q.verdict || q.case_reference ? 'No emails match' : 'No emails yet'"
-          :description="q.search || q.verdict || q.case_reference ? 'Try clearing a filter.' : 'Upload a reported email to analyse it.'">
-          <button v-if="!(q.search || q.verdict || q.case_reference)" class="btn-primary" @click="uploading = true"><AppIcon name="upload" /> Upload emails</button>
+        <EmptyState v-else-if="!loading" icon="mail" :title="q.search || q.verdict || q.case_reference || pivot.length ? 'No emails match' : 'No emails yet'"
+          :description="q.search || q.verdict || q.case_reference || pivot.length ? 'Try clearing a filter.' : 'Upload a reported email to analyse it.'">
+          <button v-if="!(q.search || q.verdict || q.case_reference || pivot.length)" class="btn-primary" @click="uploading = true"><AppIcon name="upload" /> Upload emails</button>
         </EmptyState>
       </div>
       <div v-if="page && page.count > 25" class="flex items-center justify-between border-t border-ink-700 px-4 py-3 text-ink-400">

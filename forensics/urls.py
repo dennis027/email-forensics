@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.routers import DefaultRouter
 
-from . import auth_views
+from . import auth_views, intel_views
 from .views import EmailSampleViewSet, YaraRulesViewSet
 
 router = DefaultRouter()
@@ -15,5 +15,8 @@ urlpatterns = [
     path("auth/logout/", auth_views.logout, name="auth-logout"),
     path("auth/me/", auth_views.me, name="auth-me"),
     path("health/", auth_views.health, name="health"),
+    path("cases/", intel_views.cases, name="cases"),
+    path("indicators/", intel_views.indicators, name="indicators"),
+    path("attachments/", intel_views.AttachmentList.as_view(), name="attachments"),
     path("", include(router.urls)),
 ]

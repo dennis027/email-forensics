@@ -145,3 +145,54 @@ class HostedTests(TestCase):
         self.assertTrue(done.wait(5))
         self.assertEqual(seen["x"], 42)
         self.assertTrue(seen["thread"].startswith("analysis"))
+
+
+class CrossEmailViewTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from forensics.models import Attachment, EmailSample, ExtractedURL
+
+        User = get_user_model()
+        self.me = User.objects.create_user("me", password="pw-me-123456")
+        other = User.objects.create_user("other", password="pw-other-1234")
+        def mk(user, case, verdict, ip, url_domain, sha):
+            e = EmailSample.objects.create(uploaded_by=user, case_reference=case, original_filename="x.eml",
+                                           file_type="eml", file_sha256="0" * 64, file_size=1, status="completed",
+                                           verdict=verdict, risk_score={"malicious": 90, "clean": 0}.get(verdict, 50),
+                                           origin_ip=ip, from_address="a@evil.example")
+            ExtractedURL.objects.create(email=e, url=f"https://{url_domain}/x", domain=url_domain,
+                                        registered_domain=url_domain, source="html", is_suspicious=True)
+            Attachment.objects.create(email=e, filename="inv.html", size=1, md5="m", sha1="s", sha256=sha,
+                                      is_suspicious=verdict == "malicious")
+            return e
+        self.e1 = mk(self.me, "C-1", "malicious", "203.0.113.5", "evil.example", "a" * 64)
+        self.e2 = mk(self.me, "C-1", "phishing", "203.0.113.5", "evil.example", "b" * 64)
+        self.e3 = mk(self.me, "", "clean", "198.51.100.1", "good.example", "c" * 64)
+        mk(other, "C-1", "malicious", "203.0.113.5", "evil.example", "a" * 64)  # someone else's: never counted
+        self.client.force_login(self.me)
+
+    def test_cases_group_only_my_emails(self):
+        rows = {r["case_reference"]: r for r in self.client.get("/api/cases/").json()["results"]}
+        self.assertEqual(rows["C-1"]["total"], 2)
+        self.assertEqual(rows["C-1"]["worst_verdict"], "malicious")
+        self.assertEqual(rows["C-1"]["by_verdict"]["phishing"], 1)
+        self.assertEqual(rows[""]["total"], 1)
+
+    def test_indicators_count_shared_values_and_pivot_to_emails(self):
+        body = self.client.get("/api/indicators/", {"type": "domain"}).json()
+        top = body["results"][0]
+        self.assertEqual((top["value"], top["emails"], top["worst_verdict"]), ("evil.example", 2, "malicious"))
+        self.assertEqual(body["counts"]["domain"], 2)
+        shared = self.client.get("/api/indicators/", {"type": "ip", "shared": "1"}).json()["results"]
+        self.assertEqual([r["value"] for r in shared], ["203.0.113.5"])
+        self.assertEqual(self.client.get("/api/indicators/", {"type": "nope"}).status_code, 400)
+        ids = {r["id"] for r in self.client.get("/api/emails/", {"domain": "evil.example"}).json()["results"]}
+        self.assertEqual(ids, {str(self.e1.id), str(self.e2.id)})
+        ids = {r["id"] for r in self.client.get("/api/emails/", {"attachment_sha256": "a" * 64}).json()["results"]}
+        self.assertEqual(ids, {str(self.e1.id)})
+
+    def test_attachments_list_scoped_and_filtered(self):
+        rows = self.client.get("/api/attachments/").json()["results"]
+        self.assertEqual(len(rows), 3)
+        flagged = self.client.get("/api/attachments/", {"flagged": "1"}).json()["results"]
+        self.assertEqual([r["email_id"] for r in flagged], [str(self.e1.id)])

@@ -19,8 +19,16 @@ watch(() => route.fullPath, () => { mobileOpen.value = false; userMenu.value = f
 
 const sections = [
   { title: "Overview", items: [{ to: "/", label: "Dashboard", icon: "dashboard" }] },
-  { title: "Investigate", items: [{ to: "/emails", label: "Emails", icon: "mail" }] },
+  { title: "Investigate", items: [
+    { to: "/emails", label: "Emails", icon: "mail" },
+    { to: "/cases", label: "Cases", icon: "case" },
+  ] },
+  { title: "Intelligence", items: [
+    { to: "/indicators", label: "Indicators", icon: "intel" },
+    { to: "/attachments", label: "Attachments", icon: "paperclip" },
+  ] },
   { title: "Detection", items: [{ to: "/yara", label: "YARA rules", icon: "shield" }] },
+  { title: "Reporting", items: [{ to: "/reports", label: "Reports", icon: "report" }] },
 ];
 const isActive = (to: string) => (to === "/" ? route.path === "/" : route.path.startsWith(to));
 const title = computed(() => route.meta.title ?? "Email Forensics");

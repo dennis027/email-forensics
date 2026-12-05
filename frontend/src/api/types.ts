@@ -79,3 +79,18 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   content: "Message content",
 };
 export const IN_PROGRESS: Status[] = ["queued", "analyzing", "enriching"];
+
+// --- cross-email views (forensics/intel_views.py) ---
+export interface CaseRow {
+  case_reference: string; total: number; max_risk: number; worst_verdict: Verdict; in_progress: number;
+  first_seen: string; last_activity: string; by_verdict: Record<Verdict, number>;
+}
+export type IndicatorType = "domain" | "url" | "ip" | "sender" | "hash";
+export interface IndicatorRow {
+  value: string; emails: number; max_risk: number; flagged: number; worst_verdict: Verdict; label: string;
+  first_seen: string; last_seen: string;
+}
+export interface IndicatorResponse { type: IndicatorType; counts: Record<IndicatorType, number>; truncated: boolean; results: IndicatorRow[] }
+export interface AttachmentRow extends Attachment {
+  email_id: string; email_subject: string; email_verdict: Verdict; email_from: string; email_created_at: string;
+}

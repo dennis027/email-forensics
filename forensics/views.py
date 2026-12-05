@@ -41,8 +41,21 @@ class EmailSampleViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
         for field in ("status", "verdict", "case_reference", "file_sha256"):
             if params.get(field):
                 qs = qs.filter(**{field: params[field]})
+        # Pivot from the Indicators page: emails that contain a given indicator.
+        from django.db.models import Q
+
+        if params.get("domain"):
+            d = params["domain"].lower()
+            qs = qs.filter(Q(urls__registered_domain=d) | Q(urls__domain=d)).distinct()
+        if params.get("url"):
+            qs = qs.filter(Q(urls__url=params["url"]) | Q(urls__unwrapped_url=params["url"])).distinct()
+        if params.get("origin_ip"):
+            qs = qs.filter(origin_ip=params["origin_ip"])
+        if params.get("from_address"):
+            qs = qs.filter(from_address=params["from_address"].lower())
+        if params.get("attachment_sha256"):
+            qs = qs.filter(attachments__sha256=params["attachment_sha256"].lower()).distinct()
         if params.get("search"):
-            from django.db.models import Q
 
             term = params["search"]
             qs = qs.filter(Q(subject__icontains=term) | Q(from_address__icontains=term) |
